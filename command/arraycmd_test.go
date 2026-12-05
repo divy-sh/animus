@@ -19,7 +19,7 @@ func TestArCount(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: key},
 	}
 
-	result := command.ArCount(args)
+	result := command.Execute("ARCOUNT", args)
 	if result.Typ == common.ERROR_TYPE {
 		t.Fatalf("Expected no error, got %v", result.Str)
 	}
@@ -33,7 +33,7 @@ func TestArCount(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: nonExistentKey},
 	}
 
-	result = command.ArCount(args)
+	result = command.Execute("ARCOUNT", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Fatalf("Expected an error for non-existent array, got nil")
 	}
@@ -51,7 +51,7 @@ func TestArCount_EmptyArray(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: key},
 	}
 
-	result := command.ArCount(args)
+	result := command.Execute("ARCOUNT", args)
 	if result.Typ == common.ERROR_TYPE {
 		t.Fatalf("Expected no error for empty array, got %v", result.Str)
 	}
@@ -67,7 +67,7 @@ func TestArCount_WrongArgumentCount(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "extraArg"},
 	}
 
-	result := command.ArCount(args)
+	result := command.Execute("ARCOUNT", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Fatalf("Expected an error for wrong argument count, got nil")
 	}
@@ -86,7 +86,7 @@ func TestArDel(t *testing.T) {
 		{Typ: common.INTEGER_TYPE, Num: 2},
 	}
 
-	result := command.ArDel(args)
+	result := command.Execute("ARDEL", args)
 	if result.Typ == common.ERROR_TYPE {
 		t.Fatalf("Expected no error, got %v", result.Str)
 	}
@@ -110,7 +110,7 @@ func TestArDel(t *testing.T) {
 		{Typ: common.INTEGER_TYPE, Num: 0},
 	}
 
-	result = command.ArDel(args)
+	result = command.Execute("ARDEL", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Fatalf("Expected an error for non-existent array, got nil")
 	}
@@ -124,7 +124,7 @@ func TestArDel(t *testing.T) {
 		{Typ: common.INTEGER_TYPE, Num: 10},
 	}
 
-	result = command.ArDel(args)
+	result = command.Execute("ARDEL", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Fatalf("Expected an error for index out of bounds, got nil")
 	}
@@ -139,7 +139,7 @@ func TestArDel_WrongArgumentCount(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "someKey"},
 	}
 
-	result := command.ArDel(args)
+	result := command.Execute("ARDEL", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Fatalf("Expected an error for wrong argument count, got nil")
 	}
@@ -158,7 +158,7 @@ func TestArGetRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 3},
 		}
 
-		result := command.ArGetRange(args)
+		result := command.Execute("ARGETRANGE", args)
 		if result.Typ == common.ERROR_TYPE {
 			t.Fatalf("Expected no error, got %v", result.Str)
 		}
@@ -182,7 +182,7 @@ func TestArGetRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 1},
 		}
 
-		result := command.ArGetRange(args)
+		result := command.Execute("ARGETRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for non-existent array, got nil")
 		}
@@ -201,7 +201,7 @@ func TestArGetRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 5},
 		}
 
-		result := command.ArGetRange(args)
+		result := command.Execute("ARGETRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for out-of-bounds range, got nil")
 		}
@@ -216,7 +216,7 @@ func TestArGetRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 0},
 		}
 
-		result := command.ArGetRange(args)
+		result := command.Execute("ARGETRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for wrong argument count, got nil")
 		}
@@ -236,7 +236,7 @@ func TestArDelRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 3},
 		}
 
-		result := command.ArDelRange(args)
+		result := command.Execute("ARDELRANGE", args)
 		if result.Typ == common.ERROR_TYPE {
 			t.Fatalf("Expected no error, got %v", result.Str)
 		}
@@ -260,7 +260,7 @@ func TestArDelRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 1},
 		}
 
-		result := command.ArDelRange(args)
+		result := command.Execute("ARDELRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for non-existent array, got nil")
 		}
@@ -279,7 +279,7 @@ func TestArDelRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 1},
 		}
 
-		result := command.ArDelRange(args)
+		result := command.Execute("ARDELRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for invalid range, got nil")
 		}
@@ -298,7 +298,7 @@ func TestArDelRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 5},
 		}
 
-		result := command.ArDelRange(args)
+		result := command.Execute("ARDELRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for out-of-bounds range, got nil")
 		}
@@ -313,7 +313,7 @@ func TestArDelRange(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 0},
 		}
 
-		result := command.ArDelRange(args)
+		result := command.Execute("ARDELRANGE", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for wrong argument count, got nil")
 		}
@@ -333,7 +333,7 @@ func TestArGet(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 2},
 		}
 
-		result := command.ArGet(args)
+		result := command.Execute("ARGET", args)
 		if result.Typ == common.ERROR_TYPE {
 			t.Fatalf("Expected no error, got %v", result.Str)
 		}
@@ -348,7 +348,7 @@ func TestArGet(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 0},
 		}
 
-		result := command.ArGet(args)
+		result := command.Execute("ARGET", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for non-existent array, got nil")
 		}
@@ -366,7 +366,7 @@ func TestArGet(t *testing.T) {
 			{Typ: common.INTEGER_TYPE, Num: 5},
 		}
 
-		result := command.ArGet(args)
+		result := command.Execute("ARGET", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for out-of-bounds index, got nil")
 		}
@@ -378,7 +378,7 @@ func TestArGet(t *testing.T) {
 	t.Run("returns an error for wrong argument count", func(t *testing.T) {
 		args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: "someKey"}}
 
-		result := command.ArGet(args)
+		result := command.Execute("ARGET", args)
 		if result.Typ != common.ERROR_TYPE {
 			t.Fatalf("Expected an error for wrong argument count, got nil")
 		}

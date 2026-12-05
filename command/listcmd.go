@@ -1,185 +1,101 @@
 package command
 
 import (
-	"strconv"
-
 	"github.com/divy-sh/animus/common"
 	"github.com/divy-sh/animus/resp"
 	"github.com/divy-sh/animus/types/lists"
 )
 
-func BLMove(args []resp.Value) resp.Value {
-	if len(args) != 5 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
+func init() {
+	specs := []CommandSpec{
+		{Name: "BLMOVE", MinArgs: 5, MaxArgs: 5, Handler: func(c *Context) resp.Value {
+			timeout, err := c.Float(4)
+			if err != nil {
+				return Error(common.ERR_INVALID_TIME_SECONDS)
+			}
+			value, moved, err := lists.BLmove(c.String(0), c.String(1), c.String(2), c.String(3), timeout)
+			if err != nil {
+				return Error(err.Error())
+			}
+			if !moved {
+				return Null()
+			}
+			return Bulk(value)
+		}},
+		{Name: "LINDEX", Flags: []string{"readonly", "fast"}, MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			index, err := c.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			value, err := lists.Lindex(c.String(0), index)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "LINSERT", MinArgs: 4, MaxArgs: 4, Handler: func(c *Context) resp.Value {
+			length, err := lists.Linsert(c.String(0), c.String(1), c.String(2), c.String(3))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Integer(length)
+		}},
+		{Name: "LLEN", Flags: []string{"readonly", "fast"}, MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			length, err := lists.LLen(c.String(0))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Integer(length)
+		}},
+		{Name: "LMOVE", MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			value, err := lists.Lmove(c.String(0), c.String(1), c.String(2))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "LRANGE", Flags: []string{"readonly", "fast"}, MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			start, err := c.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			end, err := c.Integer(2)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			values, err := lists.Lrange(c.String(0), start, end)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Array(values)
+		}},
+		{Name: "LPOP", MinArgs: 1, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			count := "1"
+			if c.Len() == 2 {
+				count = c.String(1)
+			}
+			values, err := lists.LPop(c.String(0), count)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Array(values)
+		}},
+		{Name: "LPUSH", MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value { values := c.Strings(1); lists.LPush(c.String(0), &values); return OK() }},
+		{Name: "RPOP", MinArgs: 1, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			count := "1"
+			if c.Len() == 2 {
+				count = c.String(1)
+			}
+			values, err := lists.RPop(c.String(0), count)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Array(values)
+		}},
+		{Name: "RPUSH", MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value { values := c.Strings(1); lists.RPush(c.String(0), &values); return OK() }},
 	}
-	timeout, err := strconv.ParseFloat(args[4].Bulk, 64)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_INVALID_TIME_SECONDS}
+	for _, spec := range specs {
+		spec.Doc = spec.Name
+		RegisterCommandSpec(spec)
 	}
-	val, moved, err := lists.BLmove(args[0].Bulk, args[1].Bulk, args[2].Bulk, args[3].Bulk, timeout)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	if !moved {
-		return resp.Value{Typ: common.NULL_TYPE}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-}
-
-func LIndex(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	index, err := strconv.ParseInt(args[1].Bulk, 10, 64)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	val, err := lists.Lindex(args[0].Bulk, index)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-}
-
-func LInsert(args []resp.Value) resp.Value {
-	if len(args) != 4 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	newLen, err := lists.Linsert(args[0].Bulk, args[1].Bulk, args[2].Bulk, args[3].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.INTEGER_TYPE, Num: newLen}
-}
-
-func LLen(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	length, err := lists.LLen(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.INTEGER_TYPE, Num: length}
-}
-
-func LMove(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	val, err := lists.Lmove(args[0].Bulk, args[1].Bulk, args[2].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-}
-
-// func LMpop(args []resp.Value) resp.Value {
-// 	if len(args) < 1 || len(args) > 2 {
-// 		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-// 	}
-// 	var countStr string
-// 	if len(args) == 1 {
-// 		countStr = "1"
-// 	} else {
-// 		countStr = args[1].Bulk
-// 	}
-// 	values, err := lists.Lmpop(args[0].Bulk, countStr)
-// 	if err != nil {
-// 		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-// 	}
-// 	respArr := make([]resp.Value, len(values))
-// 	for i, val := range values {
-// 		respArr[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-// 	}
-// 	return resp.Value{Typ: common.ARRAY_TYPE, Array: respArr}
-// }
-
-func LRange(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	start, err := strconv.ParseInt(args[1].Bulk, 10, 64)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	end, err := strconv.ParseInt(args[2].Bulk, 10, 64)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	values, err := lists.Lrange(args[0].Bulk, start, end)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	respArr := make([]resp.Value, len(values))
-	for i, val := range values {
-		respArr[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-	}
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: respArr}
-}
-
-func LPop(args []resp.Value) resp.Value {
-	if len(args) < 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	var values []string
-	var err error
-	if len(args) == 1 {
-		values, err = lists.LPop(args[0].Bulk, "1")
-	} else {
-		values, err = lists.LPop(args[0].Bulk, args[1].Bulk)
-	}
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	respArr := make([]resp.Value, len(values))
-	for i, val := range values {
-		respArr[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-	}
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: respArr}
-}
-
-func LPush(args []resp.Value) resp.Value {
-	if len(args) < 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	values := make([]string, len(args)-1)
-	for i, val := range args[1:] {
-		values[i] = val.Bulk
-	}
-	lists.LPush(args[0].Bulk, &values)
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func RPop(args []resp.Value) resp.Value {
-	if len(args) < 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	var values []string
-	var err error
-	if len(args) == 1 {
-		values, err = lists.RPop(args[0].Bulk, "1")
-	} else {
-		values, err = lists.RPop(args[0].Bulk, args[1].Bulk)
-	}
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	respArr := make([]resp.Value, len(values))
-	for i, val := range values {
-		respArr[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-	}
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: respArr}
-}
-
-func RPush(args []resp.Value) resp.Value {
-	if len(args) < 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	values := make([]string, len(args)-1)
-	for i, val := range args[1:] {
-		values[i] = val.Bulk
-	}
-	lists.RPush(args[0].Bulk, &values)
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
 }

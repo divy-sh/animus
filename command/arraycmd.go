@@ -8,106 +8,86 @@ import (
 	"github.com/divy-sh/animus/types/arrays"
 )
 
-func ArCount(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
+func init() {
+	specs := []CommandSpec{{
+		Name: "ARCOUNT", Doc: "ARCOUNT [KEY]\n\tReturns the number...", Flags: []string{"readonly", "fast"}, MinArgs: 1, MaxArgs: 1,
+		Handler: func(ctx *Context) resp.Value {
+			count, err := arrays.ArCount(ctx.String(0))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Integer(count)
+		},
+	}, {
+		Name: "ARDEL", Doc: "ARDEL [KEY] [INDEX]\n\tDeletes an element.", MinArgs: 2, MaxArgs: 2,
+		Handler: func(ctx *Context) resp.Value {
+			index, err := ctx.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			if err := arrays.ArDel(ctx.String(0), index); err != nil {
+				return Error(err.Error())
+			}
+			return Bulk("OK")
+		},
+	}, {
+		Name: "ARDELRANGE", Doc: "ARDELRANGE [KEY] [START] [END]\n\tDeletes a range.", MinArgs: 3, MaxArgs: 3,
+		Handler: func(ctx *Context) resp.Value {
+			start, err := ctx.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			end, err := ctx.Integer(2)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			if err := arrays.ArDelRange(ctx.String(0), start, end); err != nil {
+				return Error(err.Error())
+			}
+			return Bulk("OK")
+		},
+	}, {
+		Name: "ARGET", Doc: "ARGET [KEY] [INDEX]\n\tGets an element.", Flags: []string{"readonly", "fast"}, MinArgs: 2, MaxArgs: 2,
+		Handler: func(ctx *Context) resp.Value {
+			index, err := ctx.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			value, err := arrays.ArGet(ctx.String(0), index)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(fmt.Sprint(value))
+		},
+	}, {
+		Name: "ARGETRANGE", Doc: "ARGETRANGE [KEY] [START] [END]\n\tGets a range.", MinArgs: 3, MaxArgs: 3,
+		Handler: func(ctx *Context) resp.Value {
+			start, err := ctx.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			end, err := ctx.Integer(2)
+			if err != nil {
+				return Error(common.ERR_INVALID_INTEGER)
+			}
+			values, err := arrays.ArGetRange(ctx.String(0), start, end)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Values(values)
+		},
+	}, {
+		Name: "ARGREP", Doc: "ARGREP [KEY] [PATTERN]\n\tGets matching elements.", Flags: []string{"readonly", "fast"}, MinArgs: 2, MaxArgs: 2,
+		Handler: func(ctx *Context) resp.Value {
+			values, err := arrays.ArGrep(ctx.String(0), ctx.String(1))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Values(values)
+		},
+	}}
+
+	for _, spec := range specs {
+		RegisterCommandSpec(spec)
 	}
-
-	key := args[0].Bulk
-
-	count, err := arrays.ArCount(key)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.INTEGER_TYPE, Num: count}
-}
-
-func ArDel(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	index := args[1].Num
-
-	err := arrays.ArDel(key, index)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: "OK"}
-}
-
-func ArDelRange(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	start := args[1].Num
-	end := args[2].Num
-
-	err := arrays.ArDelRange(key, start, end)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: "OK"}
-}
-
-func ArGet(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	index := args[1].Num
-
-	value, err := arrays.ArGet(key, index)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: fmt.Sprint(value)}
-}
-
-func ArGetRange(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	start := args[1].Num
-	end := args[2].Num
-
-	values, err := arrays.ArGetRange(key, start, end)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	arrayValues := make([]resp.Value, len(values))
-	for i, val := range values {
-		arrayValues[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: fmt.Sprint(val)}
-	}
-
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: arrayValues}
-}
-
-func ArGrep(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	pattern := args[1].Bulk
-
-	values, err := arrays.ArGrep(key, pattern)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	arrayValues := make([]resp.Value, len(values))
-	for i, val := range values {
-		arrayValues[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: fmt.Sprint(val)}
-	}
-
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: arrayValues}
 }

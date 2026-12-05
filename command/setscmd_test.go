@@ -18,7 +18,7 @@ func TestSadd(t *testing.T) {
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: key}}
 	args = append(args, values...)
 
-	result := Sadd(args)
+	result := Execute("SADD", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -28,7 +28,7 @@ func TestSadd(t *testing.T) {
 	args = append(args, resp.Value{Typ: common.BULK_TYPE, Bulk: "elem4"})
 
 	// Test adding the same elements again
-	result = Sadd(args)
+	result = Execute("SADD", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -40,7 +40,7 @@ func TestSadd(t *testing.T) {
 func TestSaddInvalidArgs(t *testing.T) {
 	// Test with insufficient arguments
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: "onlykey"}}
-	result := Sadd(args)
+	result := Execute("SADD", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for insufficient arguments, got %v", result.Typ)
 	}
@@ -57,7 +57,7 @@ func TestSDiffStore(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs1)
+	Execute("SADD", addArgs1)
 
 	// Add elements to the second set
 	addArgs2 := []resp.Value{
@@ -65,7 +65,7 @@ func TestSDiffStore(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 		{Typ: common.BULK_TYPE, Bulk: "elem3"},
 	}
-	Sadd(addArgs2)
+	Execute("SADD", addArgs2)
 
 	// Test set difference store
 	args := []resp.Value{
@@ -73,7 +73,7 @@ func TestSDiffStore(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	}
-	result := SdiffStore(args)
+	result := Execute("SDIFFSTORE", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -82,7 +82,7 @@ func TestSDiffStore(t *testing.T) {
 	}
 
 	// Verify the contents of the destination set
-	diffResult := Sdiff([]resp.Value{
+	diffResult := Execute("SDIFF", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	})
@@ -97,7 +97,7 @@ func TestSDiffStore(t *testing.T) {
 func TestSDiffStoreInvalidArgs(t *testing.T) {
 	// Test with insufficient arguments
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: "onlydest"}}
-	result := SdiffStore(args)
+	result := Execute("SDIFFSTORE", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for insufficient arguments, got %v", result.Typ)
 	}
@@ -114,14 +114,14 @@ func TestSDiffStoreNoDifference(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs1)
+	Execute("SADD", addArgs1)
 
 	addArgs2 := []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key2},
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs2)
+	Execute("SADD", addArgs2)
 
 	// Test set difference store
 	args := []resp.Value{
@@ -129,7 +129,7 @@ func TestSDiffStoreNoDifference(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	}
-	result := SdiffStore(args)
+	result := Execute("SDIFFSTORE", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -138,7 +138,7 @@ func TestSDiffStoreNoDifference(t *testing.T) {
 	}
 
 	// Verify the contents of the destination set
-	diffResult := Sdiff([]resp.Value{
+	diffResult := Execute("SDIFF", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	})
@@ -155,7 +155,7 @@ func TestScard(t *testing.T) {
 
 	// Test cardinality of an empty set
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: key}}
-	result := Scard(args)
+	result := Execute("SCARD", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -169,10 +169,10 @@ func TestScard(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs)
+	Execute("SADD", addArgs)
 
 	// Test cardinality after adding elements
-	result = Scard(args)
+	result = Execute("SCARD", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -184,7 +184,7 @@ func TestScard(t *testing.T) {
 func TestScardInvalidArgs(t *testing.T) {
 	// Test with insufficient arguments
 	args := []resp.Value{}
-	result := Scard(args)
+	result := Execute("SCARD", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for insufficient arguments, got %v", result.Typ)
 	}
@@ -200,7 +200,7 @@ func TestSdiff(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs1)
+	Execute("SADD", addArgs1)
 
 	// Add elements to the second set
 	addArgs2 := []resp.Value{
@@ -208,14 +208,14 @@ func TestSdiff(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 		{Typ: common.BULK_TYPE, Bulk: "elem3"},
 	}
-	Sadd(addArgs2)
+	Execute("SADD", addArgs2)
 
 	// Test set difference
 	args := []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	}
-	result := Sdiff(args)
+	result := Execute("SDIFF", args)
 	if result.Typ != common.ARRAY_TYPE {
 		t.Errorf("Expected ARRAY_TYPE, got %v", result.Typ)
 	}
@@ -233,7 +233,7 @@ func TestSdiff(t *testing.T) {
 func TestSdiffInvalidArgs(t *testing.T) {
 	// Test with insufficient arguments
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: "onlykey"}}
-	result := Sdiff(args)
+	result := Execute("SDIFF", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for insufficient arguments, got %v", result.Typ)
 	}
@@ -249,21 +249,21 @@ func TestSdiffNoDifference(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs1)
+	Execute("SADD", addArgs1)
 
 	addArgs2 := []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key2},
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs2)
+	Execute("SADD", addArgs2)
 
 	// Test set difference
 	args := []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key1},
 		{Typ: common.BULK_TYPE, Bulk: key2},
 	}
-	result := Sdiff(args)
+	result := Execute("SDIFF", args)
 	if result.Typ != common.ARRAY_TYPE {
 		t.Errorf("Expected ARRAY_TYPE, got %v", result.Typ)
 	}
@@ -281,14 +281,14 @@ func TestSismember(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 		{Typ: common.BULK_TYPE, Bulk: "elem2"},
 	}
-	Sadd(addArgs)
+	Execute("SADD", addArgs)
 
 	// Test membership for an existing element
 	args := []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: key},
 		{Typ: common.BULK_TYPE, Bulk: "elem1"},
 	}
-	result := Sismember(args)
+	result := Execute("SISMEMBER", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -298,7 +298,7 @@ func TestSismember(t *testing.T) {
 
 	// Test membership for a non-existing element
 	args[1] = resp.Value{Typ: common.BULK_TYPE, Bulk: "elem3"}
-	result = Sismember(args)
+	result = Execute("SISMEMBER", args)
 	if result.Typ != common.INTEGER_TYPE {
 		t.Errorf("Expected INTEGER_TYPE, got %v", result.Typ)
 	}
@@ -310,7 +310,7 @@ func TestSismember(t *testing.T) {
 func TestSismemberInvalidArgs(t *testing.T) {
 	// Test with insufficient arguments
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: "onlykey"}}
-	result := Sismember(args)
+	result := Execute("SISMEMBER", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for insufficient arguments, got %v", result.Typ)
 	}
@@ -320,7 +320,7 @@ func TestSismemberInvalidArgs(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: "value1"},
 		{Typ: common.BULK_TYPE, Bulk: "value2"},
 	}
-	result = Sismember(args)
+	result = Execute("SISMEMBER", args)
 	if result.Typ != common.ERROR_TYPE {
 		t.Errorf("Expected ERROR_TYPE for too many arguments, got %v", result.Typ)
 	}

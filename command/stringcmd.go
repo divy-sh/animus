@@ -1,244 +1,226 @@
 package command
 
 import (
+	strings2 "strings"
+
 	"github.com/divy-sh/animus/common"
 	"github.com/divy-sh/animus/resp"
 	"github.com/divy-sh/animus/types/strings"
 )
 
-func Append(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
+func init() {
+	specs := []CommandSpec{
+		{Name: "APPEND", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value { strings.Append(c.String(0), c.String(1)); return OK() }},
+		{Name: "DECR", MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			if err := strings.Decr(c.String(0)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "DECRBY", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			if err := strings.DecrBy(c.String(0), c.String(1)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "DELEX", MinArgs: 1, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			if c.Len() == 2 {
+				return Error(common.ERR_WRONG_ARGUMENT_COUNT)
+			}
+			expression, value := "", ""
+			if c.Len() == 3 {
+				expression, value = c.String(1), c.String(2)
+			}
+			if err := strings.DelEx(c.String(0), expression, value); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "GET", Flags: []string{"readonly", "fast"}, MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			value, err := strings.Get(c.String(0))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "GETDEL", MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			value, err := strings.GetDel(c.String(0))
+			if err != nil {
+				return Null()
+			}
+			return Bulk(value)
+		}},
+		{Name: "GETEX", MinArgs: 2, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			var value string
+			var err error
+			if c.Len() == 1 {
+				value, err = strings.GetEx(c.String(0))
+			} else if c.Len() == 2 {
+				value, err = strings.GetEx(c.String(0), c.String(1))
+			} else if c.Len() == 3 {
+				value, err = strings.SetExOptions(c.String(0), c.Strings(1))
+			} else {
+				return Error("ERR syntax error")
+			}
+			if err != nil {
+				if err.Error() == common.ERR_STRING_NOT_FOUND {
+					return Null()
+				}
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "GETRANGE", Flags: []string{"readonly", "fast"}, MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			value, err := strings.GetRange(c.String(0), c.String(1), c.String(2))
+			if err != nil {
+				return Null()
+			}
+			return Bulk(value)
+		}},
+		{Name: "SUBSTR", Flags: []string{"readonly", "fast"}, MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			value, err := strings.GetRange(c.String(0), c.String(1), c.String(2))
+			if err != nil {
+				return Null()
+			}
+			return Bulk(value)
+		}},
+		{Name: "GETSET", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			value, err := strings.GetSet(c.String(0), c.String(1))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "INCR", MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			if err := strings.Incr(c.String(0)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "INCRBY", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			if err := strings.IncrBy(c.String(0), c.String(1)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "INCRBYFLOAT", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			if err := strings.IncrByFloat(c.String(0), c.String(1)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "LCS", Flags: []string{"readonly", "fast"}, MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value {
+			commands := c.Strings(2)
+			value, err := strings.Lcs(c.String(0), c.String(1), commands)
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Bulk(value)
+		}},
+		{Name: "MGET", Flags: []string{"readonly", "fast"}, MinArgs: 1, MaxArgs: -1, Handler: func(c *Context) resp.Value {
+			keys := c.Strings(0)
+			values := strings.MGet(&keys)
+			result := make([]resp.Value, len(*values))
+			for i, value := range *values {
+				if value == "" {
+					result[i] = Null()
+				} else {
+					result[i] = Bulk(value)
+				}
+			}
+			return resp.Value{Typ: common.ARRAY_TYPE, Array: result}
+		}},
+		{Name: "MSET", MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value {
+			if c.Len()%2 != 0 {
+				return Error(common.ERR_WRONG_ARGUMENT_COUNT)
+			}
+			pairs := map[string]string{}
+			for i := 0; i < c.Len(); i += 2 {
+				pairs[c.String(i)] = c.String(i + 1)
+			}
+			strings.MSet(&pairs)
+			return OK()
+		}},
+		{Name: "MSETNX", MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value {
+			if c.Len()%2 != 0 {
+				return Error(common.ERR_WRONG_ARGUMENT_COUNT)
+			}
+			pairs := map[string]string{}
+			for i := 0; i < c.Len(); i += 2 {
+				pairs[c.String(i)] = c.String(i + 1)
+			}
+			if strings.MSetNx(&pairs) {
+				return Integer(1)
+			}
+			return Integer(0)
+		}},
+		{Name: "PSETEX", MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			milliseconds, err := c.Integer(1)
+			if err != nil {
+				return Error(common.ERR_INVALID_TIME_SECONDS)
+			}
+			if err := strings.PSetEx(c.String(0), c.String(2), milliseconds); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "SET", MinArgs: 2, MaxArgs: -1, Handler: func(c *Context) resp.Value {
+			oldValue, oldExists := strings.Get(c.String(0))
+			_ = oldExists
+			modified, err := strings.SetOptions(c.String(0), c.String(1), c.Strings(2))
+			if err != nil {
+				return Error(err.Error())
+			}
+			wantOldValue := false
+			for _, option := range c.Strings(2) {
+				if strings2.ToUpper(option) == "GET" {
+					wantOldValue = true
+					break
+				}
+			}
+			if wantOldValue {
+				if oldExists != nil {
+					return Null()
+				}
+				return Bulk(oldValue)
+			}
+			if !modified {
+				return Null()
+			}
+			return OK()
+		}},
+		{Name: "SETEX", MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			if err := strings.SetEx(c.String(0), c.String(1), c.String(2)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "SETNX", MinArgs: 2, MaxArgs: 2, Handler: func(c *Context) resp.Value {
+			modified, err := strings.SetNx(c.String(0), c.String(1))
+			if err != nil {
+				return Error(err.Error())
+			}
+			if modified {
+				return Integer(1)
+			}
+			return Integer(0)
+		}},
+		{Name: "SETRANGE", MinArgs: 3, MaxArgs: 3, Handler: func(c *Context) resp.Value {
+			if err := strings.SetRange(c.String(0), c.String(1), c.String(2)); err != nil {
+				return Error(err.Error())
+			}
+			return OK()
+		}},
+		{Name: "STRLEN", Flags: []string{"readonly", "fast"}, MinArgs: 1, MaxArgs: 1, Handler: func(c *Context) resp.Value {
+			length, err := strings.StrLen(c.String(0))
+			if err != nil {
+				return Error(err.Error())
+			}
+			return Integer(length)
+		}},
 	}
-	strings.Append(args[0].Bulk, args[1].Bulk)
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func DecrBy(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
+	for _, spec := range specs {
+		spec.Doc = spec.Name
+		RegisterCommandSpec(spec)
 	}
-
-	err := strings.DecrBy(args[0].Bulk, args[1].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func Decr(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	err := strings.Decr(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func DelEx(args []resp.Value) resp.Value {
-	if len(args) != 1 && len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	key := args[0].Bulk
-	expression := ""
-	value := ""
-
-	if len(args) == 3 {
-		expression = args[1].Bulk
-		value = args[2].Bulk
-	}
-	err := strings.DelEx(key, expression, value)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func Get(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	value, err := strings.Get(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: value}
-}
-
-func GetDel(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	value, err := strings.GetDel(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.NULL_TYPE}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: value}
-}
-
-func GetEx(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	value, err := strings.GetEx(args[0].Bulk, args[1].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.NULL_TYPE}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: value}
-}
-
-func GetRange(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	value, err := strings.GetRange(args[0].Bulk, args[1].Bulk, args[2].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.NULL_TYPE}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: value}
-}
-
-func GetSet(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	val, err := strings.GetSet(args[0].Bulk, args[1].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-}
-
-func IncrBy(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	err := strings.IncrBy(args[0].Bulk, args[1].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func IncrByFloat(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	err := strings.IncrByFloat(args[0].Bulk, args[1].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func Incr(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	err := strings.Incr(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func LCS(args []resp.Value) resp.Value {
-	if len(args) < 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	commands := []string{}
-	for _, arg := range args[2:] {
-		commands = append(commands, arg.Bulk)
-	}
-	val, err := strings.Lcs(args[0].Bulk, args[1].Bulk, commands)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-}
-
-func MGet(args []resp.Value) resp.Value {
-	if len(args) < 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	keys := []string{}
-	for _, arg := range args {
-		keys = append(keys, arg.Bulk)
-	}
-	values := strings.MGet(&keys)
-	response := make([]resp.Value, len(keys))
-	for i, val := range *values {
-		if val == "" {
-			response[i] = resp.Value{Typ: common.NULL_TYPE}
-		} else {
-			response[i] = resp.Value{Typ: common.BULK_TYPE, Bulk: val}
-		}
-	}
-	return resp.Value{Typ: common.ARRAY_TYPE, Array: response}
-}
-
-func MSet(args []resp.Value) resp.Value {
-	if len(args) < 2 || len(args)&1 == 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-	kvPairs := map[string]string{}
-	for i := 0; i < len(args); i += 2 {
-		kvPairs[args[i].Bulk] = args[i+1].Bulk
-	}
-	strings.MSet(&kvPairs)
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func Set(args []resp.Value) resp.Value {
-	if len(args) != 2 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	strings.Set(args[0].Bulk, args[1].Bulk)
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func SetEx(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	err := strings.SetEx(args[0].Bulk, args[1].Bulk, args[2].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func SetRange(args []resp.Value) resp.Value {
-	if len(args) != 3 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	err := strings.SetRange(args[0].Bulk, args[1].Bulk, args[2].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.STRING_TYPE, Str: "OK"}
-}
-
-func StrLen(args []resp.Value) resp.Value {
-	if len(args) != 1 {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: common.ERR_WRONG_ARGUMENT_COUNT}
-	}
-
-	length, err := strings.StrLen(args[0].Bulk)
-	if err != nil {
-		return resp.Value{Typ: common.ERROR_TYPE, Str: err.Error()}
-	}
-	return resp.Value{Typ: common.INTEGER_TYPE, Num: length}
 }

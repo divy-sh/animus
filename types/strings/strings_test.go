@@ -113,8 +113,8 @@ func TestGetRange(t *testing.T) {
 		{"hello", "0", "4", "Hello", nil},                                  // Normal range
 		{"hello", "-6", "-1", "World!", nil},                               // Negative index wraparound
 		{"hello", "7", "11", "World", nil},                                 // Extract "World"
-		{"hello", "0", "50", "Hello, World", nil},                          // End index exceeds length
-		{"hello", "-50", "4", "llo", nil},                                  // Start index negative out of bounds
+		{"hello", "0", "50", "Hello, World!", nil},                         // End index exceeds length
+		{"hello", "-50", "4", "Hello", nil},                                // Start index negative out of bounds
 		{"unknown", "0", "2", "", errors.New(common.ERR_STRING_NOT_FOUND)}, // Key not found
 	}
 
@@ -154,10 +154,12 @@ func TestGetRangeInvalidEndIndex(t *testing.T) {
 
 func TestGetRangeStartIndexLargerThanEndIndex(t *testing.T) {
 	strings.Set("hello", "Hello, World!")
-	_, err := strings.GetRange("hello", "6", "5")
-	expected := "ERR start index greater than end index"
-	if err == nil || err.Error() != expected {
-		t.Errorf("Expected error: %v, got: %v", expected, err)
+	result, err := strings.GetRange("hello", "6", "5")
+	if err != nil {
+		t.Errorf("Unexpected error: %v", err)
+	}
+	if result != "" {
+		t.Errorf("Expected empty range, got %q", result)
 	}
 }
 

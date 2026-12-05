@@ -24,7 +24,7 @@ func TestBLMoveRegisteredAndMovesValue(t *testing.T) {
 		t.Fatalf("BLMOVE registered arity = %d, want 6", registered.Arity)
 	}
 
-	RPush([]resp.Value{
+	Execute("RPUSH", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: sourceKey},
 		{Typ: common.BULK_TYPE, Bulk: "value"},
 	})
@@ -41,11 +41,11 @@ func TestBLMoveRegisteredAndMovesValue(t *testing.T) {
 }
 
 func TestBLMoveInvalidArgumentsAndTimeout(t *testing.T) {
-	if response := BLMove(nil); response.Typ != common.ERROR_TYPE || response.Str != common.ERR_WRONG_ARGUMENT_COUNT {
+	if response := Execute("BLMOVE", nil); response.Typ != common.ERROR_TYPE || response.Str != common.ERR_WRONG_ARGUMENT_COUNT {
 		t.Fatalf("BLMOVE with missing arguments = %v, want wrong-argument-count error", response)
 	}
 
-	if response := BLMove([]resp.Value{
+	if response := Execute("BLMOVE", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: "blmove-invalid-source"},
 		{Typ: common.BULK_TYPE, Bulk: "blmove-invalid-destination"},
 		{Typ: common.BULK_TYPE, Bulk: "LEFT"},
@@ -55,7 +55,7 @@ func TestBLMoveInvalidArgumentsAndTimeout(t *testing.T) {
 		t.Fatalf("BLMOVE with invalid timeout = %v, want invalid-time error", response)
 	}
 
-	response := BLMove([]resp.Value{
+	response := Execute("BLMOVE", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: "blmove-empty-source"},
 		{Typ: common.BULK_TYPE, Bulk: "blmove-empty-destination"},
 		{Typ: common.BULK_TYPE, Bulk: "LEFT"},
@@ -73,7 +73,7 @@ func TestRPush(t *testing.T) {
 		{Typ: common.BULK_TYPE, Bulk: listKey},
 		{Typ: common.BULK_TYPE, Bulk: "val1"},
 		{Typ: common.BULK_TYPE, Bulk: "val2"}}
-	result := RPush(args)
+	result := Execute("RPUSH", args)
 
 	if result.Typ != common.STRING_TYPE || result.Str != "OK" {
 		t.Errorf("Expected OK, got %v", result)
@@ -82,7 +82,7 @@ func TestRPush(t *testing.T) {
 
 func TestRPushInvalidArgs(t *testing.T) {
 	args := []resp.Value{}
-	result := RPush(args)
+	result := Execute("RPUSH", args)
 	expected := common.ERR_WRONG_ARGUMENT_COUNT
 	if result.Typ != "error" || result.Str != expected {
 		t.Errorf("Expected error %s, got %v", expected, result)
@@ -92,7 +92,7 @@ func TestRPushInvalidArgs(t *testing.T) {
 func TestRPopEmpty(t *testing.T) {
 	listKey := "emptylist"
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: listKey}}
-	result := RPop(args)
+	result := Execute("RPOP", args)
 
 	expected := common.ERR_LIST_NOT_FOUND
 	if result.Typ != "error" || result.Str != expected {
@@ -102,11 +102,11 @@ func TestRPopEmpty(t *testing.T) {
 
 func TestRPopSingle(t *testing.T) {
 	listKey := "testlist"
-	RPush([]resp.Value{
+	Execute("RPUSH", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: listKey},
 		{Typ: common.BULK_TYPE, Bulk: "val1"}})
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: listKey}}
-	result := RPop(args)
+	result := Execute("RPOP", args)
 
 	if result.Typ != "array" || len(result.Array) != 1 || result.Array[0].Bulk != "val1" {
 		t.Errorf("Expected [val1], got %v", result)
@@ -115,7 +115,7 @@ func TestRPopSingle(t *testing.T) {
 
 func TestRPopInvalidArgs(t *testing.T) {
 	args := []resp.Value{}
-	result := RPop(args)
+	result := Execute("RPOP", args)
 	expected := common.ERR_WRONG_ARGUMENT_COUNT
 	if result.Typ != "error" || result.Str != expected {
 		t.Errorf("Expected error %s, got %v", expected, result)
@@ -124,13 +124,13 @@ func TestRPopInvalidArgs(t *testing.T) {
 
 func TestRPopMultiple(t *testing.T) {
 	listKey := "multilist"
-	RPush([]resp.Value{
+	Execute("RPUSH", []resp.Value{
 		{Typ: common.BULK_TYPE, Bulk: listKey},
 		{Typ: common.BULK_TYPE, Bulk: "val1"},
 		{Typ: common.BULK_TYPE, Bulk: "val2"},
 		{Typ: common.BULK_TYPE, Bulk: "val3"}})
 	args := []resp.Value{{Typ: common.BULK_TYPE, Bulk: listKey}, {Typ: common.BULK_TYPE, Bulk: "2"}}
-	result := RPop(args)
+	result := Execute("RPOP", args)
 
 	if result.Typ != "array" ||
 		len(result.Array) != 2 ||

@@ -5,24 +5,28 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/divy-sh/animus/common"
 	"github.com/divy-sh/animus/store"
 )
 
 // public functions
-func Append(key, value string) {
+func Append(key, value string) int64 {
 	store.LockKeys(key)
 	defer store.UnlockKeys(key)
 
 	val, ok := store.Get[string, string](key)
 	if !ok {
 		store.Set(key, value)
-		return
+		return int64(len(value))
 	}
-	store.Set(key, val+value)
+	val += value
+	store.Set(key, val)
+	return int64(len(val))
 }
 
 func Decr(key string) error {
@@ -46,7 +50,11 @@ func DecrBy(key, value string) error {
 	if err != nil {
 		return errors.New("ERR value is not an integer or out of range")
 	}
-	store.Set(key, fmt.Sprint(intVal-decrVal))
+	result, overflow := checkedSubInt64(intVal, decrVal)
+	if overflow {
+		return errors.New("ERR increment or decrement would overflow")
+	}
+	store.Set(key, fmt.Sprint(result))
 	return nil
 }
 
@@ -123,7 +131,7 @@ func GetDel(key string) (string, error) {
 	return val, nil
 }
 
-func GetEx(key, exp string) (string, error) {
+func GetEx(key string, options ...string) (string, error) {
 	store.LockKeys(key)
 	defer store.UnlockKeys(key)
 
@@ -131,11 +139,56 @@ func GetEx(key, exp string) (string, error) {
 	if !ok {
 		return "", errors.New(common.ERR_STRING_NOT_FOUND)
 	}
-	expSeconds, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil {
+	if len(options) == 0 {
+		return val, nil
+	}
+	if len(options) != 1 {
+		return "", errors.New("ERR syntax error")
+	}
+
+	upper := strings.ToUpper(options[0])
+	if upper == "PERSIST" {
+		store.Set(key, val)
+		return val, nil
+	}
+	if n, err := strconv.ParseInt(options[0], 10, 64); err == nil {
+		store.SetWithTTL(key, val, n)
+		return val, nil
+	}
+	return "", errors.New("ERR invalid expire time")
+}
+
+// SetExOptions applies one of Redis GETEX's expiration forms.
+func SetExOptions(key string, options []string) (string, error) {
+	if len(options) == 1 {
+		return GetEx(key, options[0])
+	}
+	if len(options) != 2 {
+		return "", errors.New("ERR syntax error")
+	}
+	kind := strings.ToUpper(options[0])
+	n, err := strconv.ParseInt(options[1], 10, 64)
+	if err != nil || n <= 0 {
 		return "", errors.New("ERR invalid expire time")
 	}
-	store.SetWithTTL(key, val, expSeconds)
+	store.LockKeys(key)
+	defer store.UnlockKeys(key)
+	val, ok := store.Get[string, string](key)
+	if !ok {
+		return "", errors.New(common.ERR_STRING_NOT_FOUND)
+	}
+	switch kind {
+	case "EX":
+		store.SetWithTTL(key, val, n)
+	case "PX":
+		store.SetWithTTLAsUnixTimeStamp(key, val, time.Now().Unix()+n/1000)
+	case "EXAT":
+		store.SetWithTTLAsUnixTimeStamp(key, val, n)
+	case "PXAT":
+		store.SetWithTTLAsUnixTimeStamp(key, val, n/1000)
+	default:
+		return "", errors.New("ERR syntax error")
+	}
 	return val, nil
 }
 
@@ -156,13 +209,20 @@ func GetRange(key, start, end string) (string, error) {
 		return "", errors.New("ERR invalid end index")
 	}
 	length := int64(len(val))
-	if length == 0 {
-		return "", nil
+	if startInd < 0 {
+		startInd = length + startInd
 	}
-	startInd = (startInd%length + length) % length
-	endInd = (endInd%length + length) % length
-	if startInd > endInd {
-		return "", errors.New("ERR start index greater than end index")
+	if endInd < 0 {
+		endInd = length + endInd
+	}
+	if startInd < 0 {
+		startInd = 0
+	}
+	if endInd >= length {
+		endInd = length - 1
+	}
+	if startInd > endInd || length == 0 {
+		return "", nil
 	}
 	return val[startInd : endInd+1], nil
 }
@@ -200,7 +260,11 @@ func IncrBy(key, value string) error {
 	if err != nil {
 		return errors.New("ERR value is not an integer or out of range")
 	}
-	store.Set(key, fmt.Sprint(intVal+incrVal))
+	result, overflow := checkedAddInt64(intVal, incrVal)
+	if overflow {
+		return errors.New("ERR increment or decrement would overflow")
+	}
+	store.Set(key, fmt.Sprint(result))
 	return nil
 }
 
@@ -209,7 +273,7 @@ func IncrByFloat(key, value string) error {
 	defer store.UnlockKeys(key)
 
 	incrVal, err := strconv.ParseFloat(value, 64)
-	if err != nil {
+	if err != nil || math.IsInf(incrVal, 0) || math.IsNaN(incrVal) {
 		return errors.New("ERR invalid increment value")
 	}
 	val, ok := store.Get[string, string](key)
@@ -221,7 +285,11 @@ func IncrByFloat(key, value string) error {
 	if err != nil {
 		return errors.New("ERR value is not a float or out of range")
 	}
-	store.Set(key, fmt.Sprint(floatVal+incrVal))
+	result := floatVal + incrVal
+	if math.IsInf(result, 0) || math.IsNaN(result) {
+		return errors.New("ERR increment would produce NaN or Infinity")
+	}
+	store.Set(key, fmt.Sprintf("%.17g", result))
 	return nil
 }
 
@@ -230,6 +298,128 @@ func Set(key, value string) {
 	defer store.UnlockKeys(key)
 
 	store.Set(key, value)
+}
+
+// SetOptions implements SET's NX/XX and TTL options.
+// The returned bool reports whether the key was modified.
+func SetOptions(key, value string, options []string) (bool, error) {
+	store.LockKeys(key)
+	defer store.UnlockKeys(key)
+
+	current, exists := store.Get[string, string](key)
+	_ = current
+
+	nx, xx, keepTTL := false, false, false
+	var ttlSeconds int64
+	var ttlUnix int64
+	hasTTL := false
+
+	for i := 0; i < len(options); i++ {
+		option := strings.ToUpper(options[i])
+		switch option {
+		case "NX":
+			nx = true
+		case "XX":
+			xx = true
+		case "KEEPTTL":
+			keepTTL = true
+		case "EX", "PX", "EXAT", "PXAT":
+			if i+1 >= len(options) {
+				return false, errors.New("ERR syntax error")
+			}
+			n, err := strconv.ParseInt(options[i+1], 10, 64)
+			if err != nil || n <= 0 {
+				return false, errors.New("ERR invalid expire time")
+			}
+			i++
+			hasTTL = true
+			switch option {
+			case "EX":
+				ttlSeconds = n
+			case "PX":
+				ttlSeconds = n / 1000
+				if ttlSeconds == 0 {
+					ttlSeconds = 1
+				}
+			case "EXAT":
+				ttlUnix = n
+			case "PXAT":
+				ttlUnix = n / 1000
+			}
+		case "GET":
+			// GET is handled by the command handler to preserve the old value.
+		default:
+			return false, errors.New("ERR syntax error")
+		}
+	}
+	if nx && xx {
+		return false, errors.New("ERR syntax error")
+	}
+	if nx && exists {
+		return false, nil
+	}
+	if xx && !exists {
+		return false, nil
+	}
+
+	if keepTTL {
+		_, ttl, _ := store.GetWithTTL[string, string](key)
+		if ttl >= 0 {
+			store.SetWithTTLAsUnixTimeStamp(key, value, ttl)
+		} else {
+			store.Set(key, value)
+		}
+	} else if ttlUnix > 0 {
+		store.SetWithTTLAsUnixTimeStamp(key, value, ttlUnix)
+	} else if hasTTL {
+		if len(options) > 0 {
+			store.SetWithTTL(key, value, ttlSeconds)
+		}
+	} else {
+		store.Set(key, value)
+	}
+	return true, nil
+}
+
+func PSetEx(key, value string, milliseconds int64) error {
+	if milliseconds <= 0 {
+		return errors.New("ERR invalid expire time")
+	}
+	store.LockKeys(key)
+	defer store.UnlockKeys(key)
+	store.SetWithTTL(key, value, milliseconds/1000)
+	if milliseconds/1000 == 0 {
+		store.SetWithTTLAsUnixTimeStamp(key, value, time.Now().Unix())
+	}
+	return nil
+}
+
+func SetNx(key, value string) (bool, error) {
+	store.LockKeys(key)
+	defer store.UnlockKeys(key)
+	if _, ok := store.Get[string, string](key); ok {
+		return false, nil
+	}
+	store.Set(key, value)
+	return true, nil
+}
+
+func MSetNx(kvPairs *map[string]string) bool {
+	keys := make([]string, 0, len(*kvPairs))
+	for key := range *kvPairs {
+		keys = append(keys, key)
+	}
+	store.LockKeys(keys...)
+	defer store.UnlockKeys(keys...)
+	for key := range *kvPairs {
+		if _, ok := store.Get[string, string](key); ok {
+			return false
+		}
+	}
+	for key, value := range *kvPairs {
+		store.Set(key, value)
+	}
+	return true
 }
 
 func SetEx(key, value, seconds string) error {
@@ -353,6 +543,26 @@ func findLcs(str1, str2 string) (string, int) {
 		}
 	}
 	return string(lcs), lcsLen
+}
+
+func checkedAddInt64(a, b int64) (int64, bool) {
+	if b > 0 && a > math.MaxInt64-b {
+		return 0, true
+	}
+	if b < 0 && a < math.MinInt64-b {
+		return 0, true
+	}
+	return a + b, false
+}
+
+func checkedSubInt64(a, b int64) (int64, bool) {
+	if b > 0 && a < math.MinInt64+b {
+		return 0, true
+	}
+	if b < 0 && a > math.MaxInt64+b {
+		return 0, true
+	}
+	return a - b, false
 }
 
 func StrLen(key string) (int64, error) {
